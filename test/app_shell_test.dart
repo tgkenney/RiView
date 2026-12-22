@@ -80,6 +80,12 @@ void main() {
     // nothing from the comma yet: dashes, not zeros
     final none = statusBarFigures(UIState());
     expect(none.take(4).every((e) => e.$2 == '–'), isTrue);
+    // no device power draw (hardware that doesn't report it): the SoC's draw if it has one,
+    // else a dash rather than a misleading 0.0 W
+    final soc = _withDevice()..powerDrawW = 0..somPowerDrawW = 4.2;
+    expect(statusBarFigures(soc).firstWhere((e) => e.$1 == 'POWER').$2, '4.2 W');
+    final neither = _withDevice()..powerDrawW = 0..somPowerDrawW = 0;
+    expect(statusBarFigures(neither).firstWhere((e) => e.$1 == 'POWER').$2, '–');
   });
 
   group('screen', () {

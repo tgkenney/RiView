@@ -32,7 +32,7 @@ List<(String, String, Color)> statusBarFigures(UIState st) {
     ('CPU', seen ? '${st.cpuTempC.round()}°C' : _noValue, Colors.white),
     ('MEM', seen ? '${st.memoryUsagePercent}%' : _noValue, Colors.white),
     ('DISK', seen ? '${(100 - st.freeSpacePercent).round()}%' : _noValue, Colors.white),
-    ('POWER', seen ? '${st.powerDrawW.toStringAsFixed(1)} W' : _noValue, Colors.white),
+    ('POWER', switch (st.reportedPowerW) { final w? => '${w.toStringAsFixed(1)} W', null => _noValue }, Colors.white),
     ('CALIB', calibrated ? '100%' : (st.calPerc > 0 ? '${st.calPerc}%' : _noValue), calibrated ? _good : _warn),
     ('GEAR', formatGear(st.gearShifter), Colors.white),
   ];

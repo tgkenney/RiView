@@ -66,7 +66,7 @@ void main() {
       a.apply(s, '{"type": "controlsState", "data": {"curvature": 0.002, "desiredCurvature": 0.003, '
           '"lateralControlState": {"torqueState": {"saturated": true}}}}');
       a.apply(s, '{"type": "deviceState", "data": {"cpuTempC": [55.0, 61.5, 58.0], "memoryUsagePercent": 48, '
-          '"freeSpacePercent": 28.0, "networkStrength": "good", "powerDrawW": 6.1}}');
+          '"freeSpacePercent": 28.0, "networkStrength": "good", "powerDrawW": 6.1, "somPowerDrawW": 3.4}}');
       a.apply(s, '{"type": "liveCalibration", "data": {"calStatus": "calibrating", "calPerc": 42}}');
       expect(s.aEgo, -0.4);
       expect(s.steeringRateDeg, 3.2);
@@ -78,6 +78,8 @@ void main() {
       expect(s.personality, 'relaxed');
       expect(s.lateralSaturated, true);
       expect(s.cpuTempC, 61.5);
+      expect(s.powerDrawW, 6.1);
+      expect(s.somPowerDrawW, 3.4);
       expect(s.memoryUsagePercent, 48);
       expect(s.networkStrength, 'good');
       expect(s.calPerc, 42);

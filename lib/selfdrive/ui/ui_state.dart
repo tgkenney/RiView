@@ -165,8 +165,17 @@ class UIState extends ChangeNotifier {
   int memoryUsagePercent = 0;
   double freeSpacePercent = 100.0;
   String networkStrength = 'unknown';  // unknown / poor / moderate / good / great
-  double powerDrawW = 0.0;
+  double powerDrawW = 0.0;      // the comma's own input power (0: not reported by its hardware)
+  double somPowerDrawW = 0.0;   // its SoC's draw (battery voltage x current; 0: not reported either)
   String sensor = '';
+
+  /// what POWER shows: the comma's own draw, else its SoC's; null when it reports neither,
+  /// so the status bar says "–" rather than a misleading "0.0 W"
+  double? get reportedPowerW {
+    if (powerDrawW > 0) return powerDrawW;
+    if (somPowerDrawW > 0) return somPowerDrawW;
+    return null;
+  }
 
   // is_metric (default true, like stock); replaced by the device's IsMetric once opviewParams arrives
   bool isMetric = true;
@@ -469,6 +478,7 @@ class UIState extends ChangeNotifier {
     freeSpacePercent = (data['freeSpacePercent'] as num?)?.toDouble() ?? freeSpacePercent;
     networkStrength = data['networkStrength'] as String? ?? 'unknown';
     powerDrawW = (data['powerDrawW'] as num?)?.toDouble() ?? powerDrawW;
+    somPowerDrawW = (data['somPowerDrawW'] as num?)?.toDouble() ?? somPowerDrawW;
     // no notify — picked up on next modelV2
   }
 
