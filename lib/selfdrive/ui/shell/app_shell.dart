@@ -22,6 +22,7 @@ import 'package:opview/selfdrive/ui/shell/status_bar.dart';
 import 'package:opview/selfdrive/ui/ui_state.dart';
 import 'package:opview/services/app_settings.dart';
 import 'package:opview/services/nav/shared_place.dart';
+import 'package:opview/services/platform_info.dart';
 import 'package:opview/services/recorder/recorder.dart';
 import 'package:opview/services/updater.dart';
 import 'package:opview/services/web_insets.dart';
@@ -227,7 +228,7 @@ class _AppShellState extends State<AppShell> {
   Future<void> _startBuffer() async {
     final r = recorder;
     if (r == null || !mounted || settings.recordBufferSeconds == 0 || r.declined) return;
-    // the explainer is about Android's screen-recording prompt; the camera stream has none
+    // the explainer is about the system's screen-recording prompt (Android, iOS, web); the camera stream has none
     if (settings.recordMethod == RecordMethod.screen && !await _explained()) {
       r.declined = true;
       return;
@@ -392,15 +393,26 @@ class _AppShellState extends State<AppShell> {
                     offstage: _page != null,
                     child: upright
                           // upright, in iOS points: the camera at the top, then the comma's figures as a grid,
-                          // then the Details row; Details opens the condensed cards under it. Nothing above the
-                          // cards moves. The camera is as tall as leaves the cards room, 16:9 to 4:3
+                          // then the Details row; Details opens the condensed cards under it, the camera
+                          // shrinking to leave them room (16:9 to 4:3). Closed, the camera takes that room
+                          // itself (up to 4:3) and any room still left is shared out between the gaps, so
+                          // the Road screen fills the phone instead of leaving a hole above the menu
                           ? Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 16),
                               child: LayoutBuilder(builder: (context, c) {
-                                // the gaps, the grid (two 52 pt rows), the Details row and the cards
-                                const below = 8 + 12 + 112 + 12 + 44 + 8 + _uprightCardsHeight + 12;
+                                // the gaps, the grid (two 52 pt rows), the Details row; open, the cards' room too
+                                final fixed = 8 + 12 + (statusShown ? 112 + 12 : 0) + 44 + 8;
+                                const cards = _uprightCardsHeight + 12;
                                 final w = c.maxWidth;
-                                final cameraHeight = videoOnly ? min(c.maxHeight, w / portraitRoadAspect) : (c.maxHeight - below).clamp(w * 9 / 16, w * 3 / 4);
+                                final open = settings.detailsOpen;
+                                final cameraHeight = videoOnly
+                                    ? min(c.maxHeight, w / portraitRoadAspect)
+                                    : (c.maxHeight - fixed - (open ? cards : 0)).clamp(w * 9 / 16, w * 3 / 4);
+                                // closed, the room left after the tallest camera (4:3) is shared between
+                                // the gaps (three with the grid, two without it)
+                                final gaps = statusShown ? 3 : 2;
+                                final slack = !videoOnly && !open ? max(0.0, c.maxHeight - fixed - cameraHeight) / gaps : 0.0;
+                                Widget gap(double base) => SizedBox(height: base + slack);
                                 return Column(
                                   mainAxisAlignment: videoOnly ? MainAxisAlignment.center : MainAxisAlignment.start,
                                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -411,14 +423,14 @@ class _AppShellState extends State<AppShell> {
                                       child: SizedBox(height: cameraHeight, child: road),
                                     ),
                                     if (!videoOnly) ...[
+                                      gap(12),
                                       if (statusShown) ...[
-                                        const SizedBox(height: 12),
                                         StatusGrid(uiState: uiState, clockMode: settings.clockMode),
+                                        gap(12),
                                       ],
-                                      const SizedBox(height: 12),
                                       DetailsRow(on: detailsLive, onTap: toggleDetails),
-                                      const SizedBox(height: 8),
-                                      Expanded(child: settings.detailsOpen ? DetailsView(uiState: uiState) : const SizedBox.shrink()),
+                                      gap(8),
+                                      Expanded(child: open ? DetailsView(uiState: uiState) : const SizedBox.shrink()),
                                     ],
                                   ],
                                 );
@@ -599,6 +611,7 @@ class _AppShellState extends State<AppShell> {
 
 /// before Android's own screen-recording prompt, the first time: what Record does. True for Continue
 Future<bool> showRecordExplainer(BuildContext context, {required int bufferSeconds}) async {
+  final phone = isPhoneScreen(MediaQuery.sizeOf(context));
   final keep = bufferSeconds == 0
       ? 'It records from the moment you tap Record.'
       : 'It keeps the last ${recordBufferLabel(bufferSeconds).replaceAll('1 min', 'minute').replaceAll('2 min', '2 minutes')} ready, '
@@ -623,8 +636,11 @@ Future<bool> showRecordExplainer(BuildContext context, {required int bufferSecon
             kIsWeb
                 ? 'iOS asks to record the screen each time recording starts, and stops it if RiView leaves the '
                     'screen or the phone locks. Nothing leaves the phone unless you share it.'
-                : 'Android asks once each time RiView starts, and shows its screen-recording icon while '
-                    'recording is ready. Nothing leaves the head unit unless you share it.',
+                : isNativeIOS
+                    ? 'iOS asks to record the screen when RiView starts recording, and shows a red indicator while it '
+                        'is on. Nothing leaves the phone unless you share it.'
+                    : 'Android asks once each time RiView starts, and shows its screen-recording icon while '
+                        'recording is ready. Nothing leaves ${phone ? 'the phone' : 'the head unit'} unless you share it.',
             style: const TextStyle(color: Color(0xFF8C8C8C))),
       ]),
       actions: [

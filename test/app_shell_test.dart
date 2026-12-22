@@ -423,7 +423,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('galleryView')), findsOneWidget);
         expect(platform.paused, isTrue);
-        expect(platform.pauseReason, 'Gallery open on the head unit');
+        expect(platform.pauseReason, 'Gallery open');
         expect(find.byKey(const ValueKey('statusBar')), findsOneWidget);
         await tester.tap(find.byKey(const ValueKey('menu_gallery')));
         await tester.pumpAndSettle();
@@ -457,7 +457,7 @@ void main() {
         expect(find.byKey(const ValueKey('navigateView')), findsOneWidget);
         expect(tester.widget<MenuRail>(find.byType(MenuRail)).active, MenuItem.navigate);
         expect(platform.paused, isTrue);
-        expect(platform.pauseReason, 'Navigate open on the head unit');
+        expect(platform.pauseReason, 'Navigate open');
         // the Gallery replaces it
         await tester.tap(find.byKey(const ValueKey('menu_gallery')));
         await tester.pump();
@@ -483,7 +483,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('settingsPage')), findsOneWidget);
         expect(platform.paused, isTrue);
-        expect(platform.pauseReason, 'Settings open on the head unit');
+        expect(platform.pauseReason, 'Settings open');
         await tester.tap(find.byKey(const ValueKey('menu_record')));
         await tester.pump();
         await tester.pump();
@@ -597,23 +597,32 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
-      testWidgets('upright, Details opens the condensed cards under its row; nothing above them moves', (tester) async {
+      testWidgets('upright: closed, the camera takes the cards\' room (up to 4:3) and the page fills the phone; Details opens the cards under its row', (tester) async {
         _screen(tester, 430, 932);
         final settings = AppSettings();
         await tester.pumpWidget(_shell(_withDevice()..isConnected = true, settings));
+        final rail = tester.getRect(find.byKey(const ValueKey('menuRail')));
         final camera = tester.getRect(find.byType(AugmentedRoadView));
-        final grid = tester.getRect(find.byKey(const ValueKey('statusBar')));
         final button = tester.getRect(find.byKey(const ValueKey('statusDetails')));
+        // closed: the camera grows from 16:9 to 4:3, and the gaps share whatever room is left, so
+        // there is no dead space above the menu
+        expect(camera.width, 430 - 32);
+        expect(camera.height, closeTo(camera.width * 3 / 4, 0.01));
+        expect(find.byKey(const ValueKey('detailsView')), findsNothing);
+        final gap = tester.getRect(find.byKey(const ValueKey('statusBar'))).top - camera.bottom;
+        expect(gap, greaterThan(12));
+        expect(rail.top - button.bottom, closeTo(gap, 5)); // the gaps, 12/12/8 plus the same share each
+
         await tester.tap(find.byKey(const ValueKey('statusDetails')));
         await tester.pumpAndSettle();
         expect(settings.detailsOpen, isTrue);
         final cards = tester.getRect(find.byKey(const ValueKey('detailsView')));
-        expect(cards.top, greaterThan(button.bottom));
-        expect(tester.getRect(find.byType(AugmentedRoadView)), camera);
-        expect(tester.getRect(find.byKey(const ValueKey('statusBar'))), grid);
-        expect(tester.getRect(find.byKey(const ValueKey('statusDetails'))), button);
+        expect(cards.top, greaterThan(tester.getRect(find.byKey(const ValueKey('statusDetails'))).bottom));
+        // the camera gives up the room the cards need, never under 16:9
+        final openCamera = tester.getRect(find.byType(AugmentedRoadView));
+        expect(openCamera.height, lessThanOrEqualTo(camera.height));
+        expect(openCamera.height, greaterThanOrEqualTo(openCamera.width * 9 / 16 - 0.01));
         // all four cards, above the menu without scrolling, on a standard iPhone
-        final rail = tester.getRect(find.byKey(const ValueKey('menuRail')));
         for (final t in ['STEERING', 'SPEED', 'LEAD', 'DRIVER']) {
           final card = tester.getRect(find.byKey(ValueKey('detailsCard_$t')));
           expect(card.bottom, lessThanOrEqualTo(rail.top), reason: t);
@@ -621,6 +630,7 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('statusDetails')));
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('detailsView')), findsNothing);
+        expect(tester.getRect(find.byType(AugmentedRoadView)), camera);
         expect(tester.takeException(), isNull);
       });
 

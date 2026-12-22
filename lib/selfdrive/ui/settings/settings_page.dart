@@ -24,6 +24,7 @@ import 'package:opview/services/app_settings.dart';
 import 'package:opview/services/nav/mapbox.dart';
 import 'package:opview/services/nav/places.dart';
 import 'package:opview/services/nav/shared_place.dart';
+import 'package:opview/services/platform_info.dart';
 import 'package:opview/services/recorder/clip_store.dart';
 import 'package:opview/services/recorder/recorder.dart';
 import 'package:opview/services/updater.dart';
@@ -407,14 +408,15 @@ class _SettingsPageState extends State<SettingsPage> {
   // -- Display --
 
   Widget _display() => _columns([
-        _cardBox('BRIGHTNESS', [_brightness()], sub: 'Auto follows the head unit. Set here, it applies while RiView is open'),
+        _cardBox('BRIGHTNESS', [_brightness()],
+            sub: 'Auto follows ${_phone ? 'the phone' : 'the head unit'}. Set here, it applies while RiView is open'),
         _cardBox('CLOCK', [
           _choices<ClockMode>('clock', const [ClockMode.h12, ClockMode.h24], s.clockMode == ClockMode.h24 ? ClockMode.h24 : ClockMode.h12,
               (m) => m == ClockMode.h24 ? '24 h' : '12 h', s.setClockMode),
         ], sub: 'In the status bar'),
         _cardBox('KEEP THE SCREEN ON', [
           _switchRow('While connected to the comma', s.keepScreenOn, () => s.setKeepScreenOn(!s.keepScreenOn), key: 'keepScreenOn'),
-        ], sub: 'Off lets the head unit dim and sleep as usual'),
+        ], sub: 'Off lets ${_phone ? 'the phone' : 'the head unit'} dim and sleep as usual'),
       ]);
 
   Widget _brightness() {
@@ -472,7 +474,7 @@ class _SettingsPageState extends State<SettingsPage> {
           };
     final stream = s.recordMethod == RecordMethod.stream;
     return _columns([
-      if (!kIsWeb) // the web only records the screen
+      if (!kIsWeb && !isNativeIOS) // the web and iOS record the screen only
       _cardBox('HOW CLIPS ARE RECORDED', [
         _choices<RecordMethod>('recordMethod', RecordMethod.values, s.recordMethod,
             (m) => m == RecordMethod.stream ? '${recordMethodLabel(m)} (beta)' : recordMethodLabel(m), s.setRecordMethod),
@@ -491,7 +493,7 @@ class _SettingsPageState extends State<SettingsPage> {
       _cardBox('STORAGE LIMIT', [
         _choices<int>('storageLimit', storageLimitChoices, s.storageLimitGb, (gb) => '$gb GB', s.setStorageLimitGb),
       ], sub: 'Over it the oldest unstarred clips are removed; starred clips are kept'),
-      _cardBox(kIsWeb ? 'ON THIS PHONE' : 'ON THE HEAD UNIT', [
+      _cardBox(_phone ? 'ON THIS PHONE' : 'ON THE HEAD UNIT', [
         _valueRow('Clips', clips == null ? '…' : '${clips.length} · ${formatBytes(bytes)}', key: 'recordingClips'),
         _valueRow(stream ? 'Camera recording' : 'Screen recording', state,
             color: r == null || r.state == RecordState.off ? _value : _green, key: 'recordingState'),
@@ -747,7 +749,7 @@ class _SettingsPageState extends State<SettingsPage> {
             setDialog(() {
               found = const [];
               finding = false;
-              error = e is StateError ? e.message : 'Search failed: no internet on the head unit?';
+              error = e is StateError ? e.message : (_phone ? 'Search failed: no internet on the phone?' : 'Search failed: no internet on the head unit?');
             });
           }
         }
@@ -870,7 +872,14 @@ class _SettingsPageState extends State<SettingsPage> {
   // -- Updates & about --
 
   Widget _about() => _columns([
-        _cardBox('UPDATE', [_updateCard()]),
+        // the in-app updater downloads the release APK for Android's installer; an iPhone build
+        // is updated by sideloading a new IPA
+        if (isNativeIOS)
+          _cardBox('UPDATE', [
+            _valueRow('Installed', widget.updater.installed, key: 'updateInstalled', sub: 'Sideload a new build to update'),
+          ])
+        else
+          _cardBox('UPDATE', [_updateCard()]),
         _cardBox('ABOUT', [
           _valueRow('Version', widget.updater.installed),
           _valueRow('Source', 'gerrylum/riview'),

@@ -134,12 +134,13 @@ class _GalleryViewState extends State<GalleryView> {
   }
 
   Future<void> _delete(List<Clip> clips) async {
+    final phone = isPhoneScreen(MediaQuery.sizeOf(context));
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         scrollable: true,  // a short screen (a phone sideways, the keyboard up) scrolls rather than overflows
         title: Text(clips.length == 1 ? 'Delete this clip?' : 'Delete ${clips.length} clips?'),
-        content: const Text('They are removed from the head unit.'),
+        content: Text(phone ? 'They are removed from this phone.' : 'They are removed from the head unit.'),
         actions: [
           TextButton(key: const ValueKey('deleteCancel'), onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
           FilledButton(

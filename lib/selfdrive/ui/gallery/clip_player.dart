@@ -12,6 +12,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:opview/common/transformations.dart' show FrameTransform;
 import 'package:opview/selfdrive/ui/onroad/augmented_road_view.dart';
 import 'package:opview/services/app_settings.dart';
+import 'package:opview/services/platform_info.dart';
 import 'package:opview/services/recorder/drive_data.dart';
 import 'package:opview/selfdrive/ui/gallery/clip_playback.dart';
 import 'package:opview/selfdrive/ui/gallery/gallery_view.dart' show formatClipDate, galleryButton, galleryFont;
@@ -201,7 +202,7 @@ class _ClipPlayerState extends State<ClipPlayer> with SingleTickerProviderStateM
       final text = j != null && mine
           ? 'Exporting… ${(j.progress * 100).floor()}%'
           : widget.clip.inVideos
-              ? kIsWeb ? '⤓ In Photos ✓' : '⤓ In Videos ✓'
+              ? (kIsWeb || isNativeIOS) ? '⤓ In Photos ✓' : '⤓ In Videos ✓'
               : '⤓ Export';
       return galleryButton(u, text, widget.onExport,
           key: const ValueKey('clipExport'), fill: widget.clip.inVideos || mine ? null : _shareBlue, tall: tall);

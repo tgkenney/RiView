@@ -23,6 +23,15 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^6.0.0
 
+# bonsoir_darwin 6.1.0 (pulled in when this branch's lockfile was refreshed) does not compile
+# on iOS with Xcode 26: BonsoirService.swift uses JSONSerialization without importing
+# Foundation. Stay on the 6.0.x set that v0.2.2.1 built with.
+dependency_overrides:
+  bonsoir: 6.0.2
+  bonsoir_platform_interface: 6.0.1
+  bonsoir_android: 6.0.1
+  bonsoir_darwin: 6.0.1
+
 flutter:
   uses-material-design: true
   assets:

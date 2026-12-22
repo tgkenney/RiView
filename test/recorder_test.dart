@@ -250,9 +250,9 @@ void main() {
       r.setCoveredBy('Settings');
       expect(r.paused, isTrue);
       expect(platform.paused, isTrue);
-      expect(platform.pauseReason, 'Settings open on the head unit');
+      expect(platform.pauseReason, 'Settings open');
       r.setCoveredBy('Navigate');
-      expect(platform.pauseReason, 'Navigate open on the head unit');
+      expect(platform.pauseReason, 'Navigate open');
       r.setForeground(false);
       expect(platform.pauseReason, 'RiView is in the background');
       r.setForeground(true);

@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:opview/selfdrive/ui/ui_state.dart';
 import 'package:opview/services/nav/places.dart';
+import 'package:opview/services/platform_info.dart';
 import 'package:opview/services/system_service.dart' as system;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -190,8 +191,8 @@ class AppSettings extends ChangeNotifier {
     final limit = prefs.getInt(_storageLimitKey);
     storageLimitGb = storageLimitChoices.contains(limit) ? limit! : 10;
     recordExplained = prefs.getBool(_recordExplainedKey) ?? false;
-    // the web records the screen only (Settings hides the choice there)
-    recordMethod = !kIsWeb && prefs.getString(_recordMethodKey) == RecordMethod.stream.name ? RecordMethod.stream : RecordMethod.screen;
+    // the web and iOS record the screen only (Settings hides the choice there)
+    recordMethod = !kIsWeb && !isNativeIOS && prefs.getString(_recordMethodKey) == RecordMethod.stream.name ? RecordMethod.stream : RecordMethod.screen;
     navHome = _place(prefs.getString(_navHomeKey));
     navWork = _place(prefs.getString(_navWorkKey));
     navRecents = (prefs.getStringList(_navRecentsKey) ?? const []).map(_place).whereType<Place>().toList();

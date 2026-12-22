@@ -276,7 +276,7 @@ Future<({(double, double)? at, String name})> _follow(http.Client client, Uri st
     }
   } catch (e) {
     if (e is StateError) rethrow;
-    throw StateError('Could not reach Google Maps: is the head unit online?');
+    throw StateError('Could not reach Google Maps: check your internet connection');
   }
   return (at: null, name: name);
 }

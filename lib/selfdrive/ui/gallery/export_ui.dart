@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:opview/selfdrive/ui/gallery/gallery_view.dart' show formatClipDate, galleryButton, galleryFont;
 import 'package:opview/selfdrive/ui/shell/app_shell.dart' show isPhoneScreen;
 import 'package:opview/selfdrive/ui/shell/menu_rail.dart' show formatRecordingTime;
+import 'package:opview/services/platform_info.dart';
 import 'package:opview/services/recorder/clip_export.dart';
 import 'package:opview/services/recorder/clip_store.dart';
 
@@ -17,8 +18,11 @@ const exportBlue = Color(0xFF3D8DF5);
 const _panel = Color(0xFF1C1D20);
 const _grey = Color(0xFF9A9A9A);
 
-/// the app the exports land in: the iPhone's Photos on the web
-final String _videosApp = kIsWeb ? 'Photos' : 'Videos';
+/// exports land in Photos on iPhone (native and the web app), Android's Videos › RiView otherwise
+final bool _photos = kIsWeb || isNativeIOS;
+
+/// the app the exports land in
+final String _videosApp = _photos ? 'Photos' : 'Videos';
 
 /// how long the Saved toast stays
 const exportToastTime = Duration(seconds: 5);
@@ -150,7 +154,7 @@ class _ExportSheetState extends State<_ExportSheet> {
     return _sheet(u, key: const ValueKey('exportSheet'), children: [
       Text('Export to $_videosApp', style: TextStyle(color: Colors.white, fontSize: font(32), fontWeight: FontWeight.bold)),
       SizedBox(height: 8 * u),
-      Text('${formatClipDate(clip.start, DateTime.now())} · ${formatRecordingTime(clip.duration)} · saved to ${kIsWeb ? 'Photos' : 'the Android Gallery'}, ready to share from there',
+      Text('${formatClipDate(clip.start, DateTime.now())} · ${formatRecordingTime(clip.duration)} · saved to ${_photos ? 'Photos' : 'your Gallery'}, ready to share from there',
           style: TextStyle(color: _grey, fontSize: font(21))),
       SizedBox(height: 20 * u),
       _option(u, phone,
@@ -187,7 +191,7 @@ class _ExportSheetState extends State<_ExportSheet> {
       ]),
       SizedBox(height: 16 * u),
       if (names.isNotEmpty)
-        Text('Saved in ${kIsWeb ? 'Photos' : 'Videos › RiView'} as ${names.join(', ')}', style: TextStyle(color: _grey, fontSize: font(19))),
+        Text('Saved in ${_photos ? 'Photos' : 'Videos › RiView'} as ${names.join(', ')}', style: TextStyle(color: _grey, fontSize: font(19))),
       SizedBox(height: 22 * u),
       Row(mainAxisAlignment: MainAxisAlignment.end, children: [
         galleryButton(u, 'Cancel', () => Navigator.of(context).pop(), key: const ValueKey('exportSheetCancel'), tall: phone),
@@ -219,7 +223,7 @@ Future<ExportKind?> showSharePicker(BuildContext context, Clip clip, double u) {
         builder: (context, setState) => _sheet(u, key: const ValueKey('sharePicker'), children: [
           Text('Share which video?', style: TextStyle(color: Colors.white, fontSize: font(32), fontWeight: FontWeight.bold)),
           SizedBox(height: 8 * u),
-          Text(kIsWeb ? 'Both are in Photos' : 'Both are in Videos › RiView', style: TextStyle(color: _grey, fontSize: font(21))),
+          Text(_photos ? 'Both are in Photos' : 'Both are in Videos › RiView', style: TextStyle(color: _grey, fontSize: font(21))),
           SizedBox(height: 20 * u),
           for (final k in kinds)
             _option(u, phone,
@@ -474,7 +478,7 @@ class _ExportNoteState extends State<ExportNote> {
       ),
       SizedBox(width: phone ? 12 : 16 * u),
       Expanded(
-        child: Text(kIsWeb ? 'Saved to Photos' : 'Saved to Videos › RiView',
+        child: Text(_photos ? 'Saved to Photos' : 'Saved to Videos › RiView',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(color: Colors.white, fontSize: phone ? 15 : font(22), fontWeight: phone ? FontWeight.w600 : FontWeight.bold)),
@@ -482,7 +486,7 @@ class _ExportNoteState extends State<ExportNote> {
       SizedBox(width: phone ? 12 : 16 * u),
       // at most half the toast, its label on two lines if it must be (a narrow phone upright)
       Flexible(
-        child: _toastButton(kIsWeb ? 'Open in Photos' : 'Open in Gallery app', () {
+        child: _toastButton(_photos ? 'Open in Photos' : 'Open in Gallery app', () {
           widget.onOpen(first);
           exporter.dismiss();
         }, _successButton, key: const ValueKey('exportOpen'), u: u, phone: phone),

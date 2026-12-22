@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart';
 import 'package:opview/services/recorder/drive_data.dart';
 import 'package:opview/selfdrive/ui/ui_state.dart';
 import 'package:opview/services/app_settings.dart';
+import 'package:opview/services/platform_info.dart';
 import 'package:opview/services/recorder/clip_export.dart';
 import 'package:opview/services/recorder/clip_store.dart';
 import 'package:opview/services/recorder/recorder_platform.dart';
@@ -210,7 +211,7 @@ class Recorder extends ChangeNotifier {
 
   void _applyPause() {
     if (state == RecordState.off || _method == RecordMethod.stream) return;
-    final reason = !_foreground ? 'RiView is in the background' : (_coveredBy == null ? '' : '$_coveredBy open on the head unit');
+    final reason = !_foreground ? 'RiView is in the background' : (_coveredBy == null ? '' : '$_coveredBy open');
     platform.setPaused(!_foreground || _coveredBy != null, reason: reason);
   }
 
@@ -290,6 +291,7 @@ class Recorder extends ChangeNotifier {
         lastError = message;
         if (recording) _clipEnded();
         notifyListeners();
+        await _releaseWhenDisconnected();
       case CaptureEndedEvent():
         if (_method == RecordMethod.stream) return;  // the screen capture's (an old one, stopped)
         state = RecordState.off;
@@ -330,6 +332,7 @@ class Recorder extends ChangeNotifier {
     }
     _tick();
     notifyListeners();
+    await _releaseWhenDisconnected();
     if (_switchPending) await _switchMethod();
   }
 
@@ -388,7 +391,22 @@ class Recorder extends ChangeNotifier {
     // the camera stream needs no prompt: start as soon as there is something to record
     final connected = uiState.isConnected;
     if (connected && !_wasConnected && _stream) startBuffer();
+    if (!connected && _wasConnected) _releaseWhenDisconnected();
     _wasConnected = connected;
+  }
+
+  /// iPhone: ReplayKit locks the screen's orientation while it captures, so once the comma is no
+  /// longer connected the buffer lets go of the capture and rotation works again; the next
+  /// connect starts it again (AppShell). A running clip finishes (or is stopped) first. Android's
+  /// capture has no such lock, so its buffer keeps running as before
+  Future<void> _releaseWhenDisconnected() async {
+    if (!isNativeIOS || uiState.isConnected || state != RecordState.buffering) return;
+    state = RecordState.off;
+    clipStart = null;
+    notifyListeners();
+    await platform.stop();
+    // connected again while the capture was stopping: pick the buffer up again
+    if (uiState.isConnected && state == RecordState.off && !declined) startBuffer();
   }
 
   void _onSettings() {
