@@ -47,9 +47,11 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>opview needs local network access to discover and connect to your comma device</string>
-	<!-- Export saves clips to Photos -->
+	<!-- Export saves clips to Photos; checking/sharing an export reads them back -->
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>RiView saves the clips you export to your photo library.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>RiView checks the clips you exported and lets you share them from your photo library.</string>
 	<!-- allow cleartext HTTP for LAN webrtcd -->
 	<key>NSAppTransportSecurity</key>
 	<dict>

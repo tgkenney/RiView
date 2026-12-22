@@ -44,8 +44,14 @@ final class PhotoLibrary {
     }
   }
 
-  /// for each identifier from save: whether it is still in Photos
+  /// for each identifier from save: whether it is still in Photos. Reading Photos needs full
+  /// access; with RiView's add-only permission there is no way to ask (and asking would prompt
+  /// for the whole library), so they all count as there: "can't tell, keep them"
   func exists(_ uris: [String]) -> [Bool] {
+    let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+    guard status == .authorized || status == .limited else {
+      return uris.map { _ in true }
+    }
     let assets = PHAsset.fetchAssets(withLocalIdentifiers: uris, options: nil)
     var found = Set<String>()
     assets.enumerateObjects { asset, _, _ in found.insert(asset.localIdentifier) }
@@ -61,17 +67,37 @@ final class PhotoLibrary {
       completion(known)
       return
     }
-    let assets = PHAsset.fetchAssets(withLocalIdentifiers: [uri], options: nil)
-    guard let asset = assets.firstObject,
-          let resource = PHAssetResource.assetResources(for: asset).first(where: { $0.type == .video || $0.type == .fullSizeVideo }) else {
-      completion(nil)
-      return
-    }
-    let out = FileManager.default.temporaryDirectory.appendingPathComponent("share-\(UUID().uuidString).mp4")
-    queue.async {
-      PHAssetResourceManager.default().writeData(for: resource, toFile: out, options: nil) { error in
-        DispatchQueue.main.async { completion(error == nil ? out : nil) }
+    // after a relaunch the file is gone: read the video back out of Photos (needs read access)
+    func extract() {
+      let assets = PHAsset.fetchAssets(withLocalIdentifiers: [uri], options: nil)
+      guard let asset = assets.firstObject,
+            let resource = PHAssetResource.assetResources(for: asset).first(where: { $0.type == .video || $0.type == .fullSizeVideo }) else {
+        completion(nil)
+        return
       }
+      let out = FileManager.default.temporaryDirectory.appendingPathComponent("share-\(UUID().uuidString).mp4")
+      queue.async {
+        PHAssetResourceManager.default().writeData(for: resource, toFile: out, options: nil) { error in
+          DispatchQueue.main.async { completion(error == nil ? out : nil) }
+        }
+      }
+    }
+    let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+    if status == .authorized || status == .limited {
+      extract()
+    } else if status == .notDetermined {
+      // the user asked to share it: now is the time to ask for the library
+      PHPhotoLibrary.requestAuthorization(for: .readWrite) { newStatus in
+        DispatchQueue.main.async {
+          if newStatus == .authorized || newStatus == .limited {
+            extract()
+          } else {
+            completion(nil)
+          }
+        }
+      }
+    } else {
+      completion(nil)
     }
   }
 
