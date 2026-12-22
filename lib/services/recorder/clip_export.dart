@@ -13,6 +13,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:opview/common/transformations.dart' show FrameTransform;
+import 'package:opview/selfdrive/ui/navigate/nav_map.dart' show RasterMapScope;
 import 'package:opview/selfdrive/ui/onroad/augmented_road_view.dart';
 import 'package:opview/services/app_settings.dart';
 import 'package:opview/services/recorder/clip_store.dart';
@@ -106,14 +107,17 @@ class OffscreenOverlay implements OverlayFrames {
               data: ThemeData.dark(),
               child: SizedBox.fromSize(
                 size: size,
-                child: AugmentedRoadView(
-                  uiState: replay.state,
-                  settings: settings,
-                  transparent: true,
-                  videoOverride: (frame) {
-                    _frame = frame;
-                    return const SizedBox.shrink();
-                  },
+                // the mini map as raster tiles in Flutter: MapLibre's native view cannot draw offscreen
+                child: RasterMapScope(
+                  child: AugmentedRoadView(
+                    uiState: replay.state,
+                    settings: settings,
+                    transparent: true,
+                    videoOverride: (frame) {
+                      _frame = frame;
+                      return const SizedBox.shrink();
+                    },
+                  ),
                 ),
               ),
             ),

@@ -24,10 +24,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
 
-    kotlinOptions {
-        jvmTarget = "11"
-    }
-
     defaultConfig {
         // RiView (OPRivView until 2026-11-18): its own app id, so it installs alongside the original
         // opview (org.dragonpilot.opview). Kept through the rename so installs update in place and
@@ -64,6 +60,14 @@ android {
         release {
             signingConfig = keystorePropertiesFile.exists() ? signingConfigs.release : signingConfigs.debug
         }
+    }
+}
+
+// set through the Kotlin extension rather than android.kotlinOptions, which Kotlin deprecates (2.4.21 here,
+// the version maplibre_gl is built with)
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
     }
 }
 

@@ -15,8 +15,9 @@ dependencies:
   connectivity_plus: ^7.0.0
   shared_preferences: ^2.3.0
   video_player: ^2.10.0  # the Gallery's clip player
-  flutter_map: ^8.0.0    # Navigate's map (MapTiler tiles)
+  flutter_map: ^8.0.0    # the raster map: tests, Export's offscreen frames, and when the vector map can't load
   latlong2: ^0.9.1
+  maplibre_gl: ^0.28.1   # Navigate's map: Mapbox vector tiles drawn on the device, labels upright (Android, iOS, web)
 
 dev_dependencies:
   flutter_test:

@@ -220,6 +220,14 @@ class _NavigateViewState extends State<NavigateView> {
     }
   }
 
+  /// the map's Night/Day button: the same setting as Settings › Navigation › Map, so the mini map
+  /// follows too
+  void _toggleMapStyle() {
+    final s = widget.settings;
+    s.setMapStyle(s.mapStyle == MapStyle.streets ? MapStyle.dark : MapStyle.streets);
+    setState(() {});  // the setting changes at once; the save follows
+  }
+
   @override
   void dispose() {
     st.removeListener(_changed);
@@ -391,6 +399,7 @@ class _NavigateViewState extends State<NavigateView> {
             overview: showRoute && picked != null,
             mapKey: widget.tiles ? _key : null,
             light: widget.settings.mapStyle == MapStyle.streets,
+            onToggleStyle: _toggleMapStyle,
           ),
         );
         final noKey = !_canSearch && picked == null && !sharing && (current == null || _newSearch);
@@ -438,6 +447,7 @@ class _NavigateViewState extends State<NavigateView> {
             overview: showRoute && picked != null,
             mapKey: widget.tiles ? _key : null,
             light: widget.settings.mapStyle == MapStyle.streets,
+            onToggleStyle: _toggleMapStyle,
           ),
           if (typing) ...[
             const ColoredBox(color: Color(0xB8000000)),

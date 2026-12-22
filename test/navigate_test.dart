@@ -628,6 +628,23 @@ void main() {
       });
     });
 
+    testWidgets('the Night/Day button above the zoom buttons switches the map, and is remembered', (tester) async {
+      await show(tester, _routing());
+      final button = find.byKey(const ValueKey('navMapStyle'));
+      expect(button, findsOneWidget);
+      expect(find.descendant(of: button, matching: find.text('Day')), findsOneWidget);
+      expect(tester.getRect(button).bottom, lessThan(tester.getRect(find.byKey(const ValueKey('navZoomIn'))).top));
+      await tester.tap(button);
+      await tester.pump();
+      expect(settings.mapStyle, MapStyle.streets);
+      expect(tester.widget<NavMap>(find.byType(NavMap)).light, isTrue);
+      expect(find.descendant(of: find.byKey(const ValueKey('navMapStyle')), matching: find.text('Night')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('navMapStyle')));
+      await tester.pump();
+      expect(settings.mapStyle, MapStyle.dark);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('no GPS yet: the map says so', (tester) async {
       await show(tester, createMockUIState());
       expect(find.byKey(const ValueKey('navNoGps')), findsOneWidget);
