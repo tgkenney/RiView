@@ -245,6 +245,7 @@ class UIState extends ChangeNotifier {
   // Navigate: where the truck is (gpsLocationExternal), navd's route (navRoute) and next turn (navInstruction)
   bool gpsSeen = false;
   bool gpsFix = false;
+  DateTime? gpsFixAt;        // when the latest fix arrived, for smoothing between 1 Hz fixes
   double gpsLat = 0.0, gpsLon = 0.0;
   double gpsBearing = 0.0;   // degrees clockwise from north, held while nearly stopped
   double gpsSpeed = 0.0;     // m/s
@@ -647,7 +648,11 @@ class UIState extends ChangeNotifier {
     final fix = data['hasFix'] as bool? ?? (lat != null && lon != null && (lat != 0 || lon != 0));
     gpsSeen = true;
     gpsFix = fix && lat != null && lon != null;
-    if (!gpsFix) return;
+    if (!gpsFix) {
+      gpsFixAt = null;
+      return;
+    }
+    gpsFixAt = clock();
     gpsLat = lat!;
     gpsLon = lon!;
     gpsSpeed = (data['speed'] as num?)?.toDouble() ?? 0.0;

@@ -20,6 +20,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 import 'package:opview/selfdrive/ui/shell/app_shell.dart';
 import 'package:opview/selfdrive/ui/ui_state.dart';
+import 'package:opview/services/nav/gps_smoothing.dart';
 import 'package:opview/services/nav/mapbox.dart';
 import 'package:opview/services/nav/mapbox_style.dart';
 
@@ -160,6 +161,9 @@ class NavMapState extends State<NavMap> {
   late final _tileProvider = NetworkTileProvider(headers: {...mapboxHeaders});
   bool _ready = false;
   bool following = true;
+  final _gps = GpsSmoother();
+  DateTime? _lastFixAt;
+  (double, double, double, double)? _lastGpsFix;
   (double, double, double)? _lastGps;
   int _lastRouteLength = -1;
   bool _fitted = false;
@@ -194,6 +198,7 @@ class NavMapState extends State<NavMap> {
   void initState() {
     super.initState();
     st.addListener(_changed);
+    _syncGps();
   }
 
   @override
@@ -202,6 +207,11 @@ class NavMapState extends State<NavMap> {
     if (oldWidget.uiState != st) {
       oldWidget.uiState.removeListener(_changed);
       st.addListener(_changed);
+      _gps.reset();
+      _lastFixAt = null;
+      _lastGpsFix = null;
+      _lastGps = null;
+      _syncGps();
     }
     if (oldWidget.overview != widget.overview) {
       _fitted = false;
@@ -221,9 +231,43 @@ class NavMapState extends State<NavMap> {
     super.dispose();
   }
 
-  // UIState changes 20 times a second; the map only moves when the GPS or the route does
+  /// Feed new raw fixes (arriving at ~1 Hz) into the dead-reckoning smoother.
+  void _syncGps() {
+    if (!st.gpsFix) {
+      _gps.reset();
+      _lastFixAt = null;
+      _lastGpsFix = null;
+      return;
+    }
+    final fixAt = st.gpsFixAt ?? st.clock();
+    final fix = (st.gpsLat, st.gpsLon, st.gpsSpeed, st.gpsBearing);
+    if (_lastGpsFix != fix || _lastFixAt != fixAt) {
+      _gps.addFix(lat: st.gpsLat, lon: st.gpsLon, speed: st.gpsSpeed, bearing: st.gpsBearing, at: fixAt);
+      _lastGpsFix = fix;
+      _lastFixAt = fixAt;
+    }
+  }
+
+  /// The smoothed position and heading at the current UIState clock.
+  (double, double, double)? _displayGps() {
+    if (!st.gpsFix || !_gps.hasFix) return null;
+    final now = st.clock();
+    final p = _gps.positionAt(now);
+    if (!p.$1.isFinite || !p.$2.isFinite) return null;
+    return (p.$1, p.$2, _gps.bearingAt(now));
+  }
+
+  LatLng? get _me {
+    final g = _displayGps();
+    return g == null ? null : LatLng(g.$1, g.$2);
+  }
+
+  double get _bearingNow => _displayGps()?.$3 ?? st.gpsBearing;
+
+  // UIState changes 20 times a second; while following, the smoothed GPS advances between fixes
   void _changed() {
-    final gps = st.gpsFix ? (st.gpsLat, st.gpsLon, st.gpsBearing) : null;
+    _syncGps();
+    final gps = _displayGps();
     final routeChanged = st.navRoute.length != _lastRouteLength;
     if (gps == _lastGps && !routeChanged) return;
     _lastGps = gps;
@@ -238,8 +282,6 @@ class NavMapState extends State<NavMap> {
       _place();
     });
   }
-
-  LatLng? get _me => st.gpsFix ? LatLng(st.gpsLat, st.gpsLon) : null;
 
   /// move the camera: onto the truck while following, or around the route in the overview
   void _place() {
@@ -267,7 +309,7 @@ class NavMapState extends State<NavMap> {
       }
       final me = _me;
       if (following && me != null) {
-        controller.moveAndRotate(me, controller.camera.zoom < 3 ? widget.zoom : controller.camera.zoom, headingUpRotation(st.gpsBearing));
+        controller.moveAndRotate(me, controller.camera.zoom < 3 ? widget.zoom : controller.camera.zoom, headingUpRotation(_bearingNow));
       }
     } catch (_) {
       // the map is not laid out yet
@@ -415,7 +457,7 @@ class NavMapState extends State<NavMap> {
     if (m == null || !_mlReady || !mounted) return;
     final me = _me;
     final dest = _dest;
-    unawaited(_quietly(m.setGeoJsonSource(_meSource, me == null ? _noFeatures : _point(me.latitude, me.longitude, {'bearing': st.gpsBearing}))));
+    unawaited(_quietly(m.setGeoJsonSource(_meSource, me == null ? _noFeatures : _point(me.latitude, me.longitude, {'bearing': _bearingNow}))));
     unawaited(_quietly(m.setGeoJsonSource(_destSource, dest == null ? _noFeatures : _point(dest.latitude, dest.longitude))));
     if (st.navRoute.length != _mlRouteLength) {
       _mlRouteLength = st.navRoute.length;
@@ -477,27 +519,33 @@ class NavMapState extends State<NavMap> {
     }
     final me = _me;
     if (!following || me == null) return;
+    final bearing = _bearingNow;
     // standing still or creeping: leave the camera be, so MapLibre can settle its labels
-    final target = (me.latitude, me.longitude, st.gpsBearing);
+    final target = (me.latitude, me.longitude, bearing);
     final prev = _lastTarget;
-    if (prev != null && _lastMove != null) {
-      final dy = (target.$1 - prev.$1) * 111320;
-      final dx = (target.$2 - prev.$2) * 111320 * cos(target.$1 * 3.141592653589793 / 180);
-      final turn = ((target.$3 - prev.$3 + 540) % 360 - 180).abs();
-      if (dx * dx + dy * dy < 0.25 && turn < 1) return;  // under half a metre and a degree
+    var dx = 0.0, dy = 0.0, turn = 0.0;
+    if (prev != null) {
+      dy = (target.$1 - prev.$1) * 111320;
+      dx = (target.$2 - prev.$2) * 111320 * cos(target.$1 * 3.141592653589793 / 180);
+      turn = ((target.$3 - prev.$3 + 540) % 360 - 180).abs();
+      if (dx * dx + dy * dy < 0.01 && turn < 0.2) return;  // under 10 cm and 0.2°
     }
     _lastTarget = target;
-    // eased over about the time since the last fix, so the map glides between them
+    // The smoother advances every UIState tick (~20 Hz). Move directly for those small steps;
+    // only ease a large jump (first fix, reconnect, recentre).
     final now = DateTime.now();
     final last = _lastMove;
     _lastMove = now;
-    final ms = last == null ? 0 : now.difference(last).inMilliseconds.clamp(100, 1000).toInt();
+    final jumped = prev == null || dx * dx + dy * dy > 25 * 25 || turn > 45 ||
+        (last != null && now.difference(last).inMilliseconds > 1200);
     final camera = ml.CameraUpdate.newCameraPosition(ml.CameraPosition(
       target: ml.LatLng(me.latitude, me.longitude),
       zoom: _mlZoom ?? _vectorZoom,
-      bearing: st.gpsBearing,
+      bearing: bearing,
     ));
-    unawaited(_quietly(ms == 0 ? m.moveCamera(camera).then((_) {}) : m.animateCamera(camera, duration: Duration(milliseconds: ms)).then((_) {})));
+    unawaited(_quietly(jumped
+        ? m.animateCamera(camera, duration: const Duration(milliseconds: 300)).then((_) {})
+        : m.moveCamera(camera).then((_) {})));
   }
 
   Widget _vectorMap(LatLng? me) {
@@ -515,7 +563,7 @@ class NavMapState extends State<NavMap> {
         initialCameraPosition: ml.CameraPosition(
           target: ml.LatLng((me ?? _fallbackCenter).latitude, (me ?? _fallbackCenter).longitude),
           zoom: me == null ? 3 : _vectorZoom,
-          bearing: me == null || widget.overview ? 0 : st.gpsBearing,
+          bearing: me == null || widget.overview ? 0 : _bearingNow,
         ),
         onMapCreated: (c) {
           _ml = c;
@@ -578,7 +626,7 @@ class NavMapState extends State<NavMap> {
           options: MapOptions(
             initialCenter: me ?? _fallbackCenter,
             initialZoom: me == null ? 3 : widget.zoom,
-            initialRotation: me == null || widget.overview ? 0 : headingUpRotation(st.gpsBearing),
+            initialRotation: me == null || widget.overview ? 0 : headingUpRotation(_bearingNow),
             backgroundColor: const Color(0xFF1B1D20),
             interactionOptions: InteractionOptions(flags: widget.interactive ? InteractiveFlag.all & ~InteractiveFlag.rotate : InteractiveFlag.none),
             onMapReady: () {
@@ -619,7 +667,7 @@ class NavMapState extends State<NavMap> {
                   height: 64 * u,
                   child: Transform.rotate(
                     // turns with the map; pointing along the heading it ends up pointing up while heading up
-                    angle: st.gpsBearing * pi / 180,
+                    angle: _bearingNow * pi / 180,
                     child: Container(
                       key: const ValueKey('navMe'),
                       decoration: const BoxDecoration(color: Color(0x553D8BFF), shape: BoxShape.circle),

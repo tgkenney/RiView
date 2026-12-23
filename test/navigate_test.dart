@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart' show MarkerLayer;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -648,6 +649,26 @@ void main() {
     testWidgets('no GPS yet: the map says so', (tester) async {
       await show(tester, createMockUIState());
       expect(find.byKey(const ValueKey('navNoGps')), findsOneWidget);
+    });
+
+    testWidgets('the truck marker moves smoothly between 1 Hz GPS fixes', (tester) async {
+      var now = DateTime(2026, 1, 1, 12);
+      final st = UIState()..clock = () => now;
+      st.applyGps({'latitude': 33.7, 'longitude': -117.8, 'bearingDeg': 0.0, 'speed': 20.0, 'hasFix': true});
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: NavMap(uiState: st, unit: 1.0, interactive: false)),
+      ));
+      await tester.pump();
+      final start = tester.widget<MarkerLayer>(find.byType(MarkerLayer)).markers.single.point;
+
+      // No new GPS fix arrives, but the UI clock advances: dead reckoning moves the marker.
+      now = now.add(const Duration(milliseconds: 500));
+      st.notifyNow();
+      await tester.pump();
+      await tester.pump();
+      final moved = tester.widget<MarkerLayer>(find.byType(MarkerLayer)).markers.single.point;
+      expect(moved.latitude, greaterThan(start.latitude));
+      expect((moved.latitude - start.latitude) * 111319, closeTo(10.0, 1.5)); // 20 m/s for 0.5 s
     });
 
     testWidgets('lays out on the head unit shapes', (tester) async {
